@@ -3021,8 +3021,8 @@ tcache_thread_shutdown (void)
 void *
 __libc_malloc (size_t bytes)
 {
-  mstate ar_ptr;
-  void *victim;
+  mstate ar_ptr; /* Arena to allocate from.  */
+  void *victim;  /* Chosen chunk.  */
 
   _Static_assert (PTRDIFF_MAX <= SIZE_MAX / 2,
                   "PTRDIFF_MAX is not more than half of SIZE_MAX");
@@ -3061,8 +3061,9 @@ __libc_malloc (size_t bytes)
       return victim;
     }
 
+  /* 获取malloc_state 分配区 */
   arena_get (ar_ptr, bytes);
-
+  /* 从分配分配内存和讯代码 */
   victim = _int_malloc (ar_ptr, bytes);
   /* Retry with another arena only if we were able to find a usable arena
      before.  */
@@ -3541,7 +3542,7 @@ _int_malloc (mstate av, size_t bytes)
      that are so large that they wrap around zero when padded and
      aligned.
    */
-
+  /* 将用户申请的字节转换成当前内部的chunk大小， 固定使用size_t 做为单位 */
   if (!checked_request2size (bytes, &nb))
     {
       __set_errno (ENOMEM);
@@ -3550,6 +3551,7 @@ _int_malloc (mstate av, size_t bytes)
 
   /* There are no usable arenas.  Fall back to sysmalloc to get a chunk from
      mmap.  */
+  /* 没有可用的arena， 需要使用mmap重新分配一个arena */
   if (__glibc_unlikely (av == NULL))
     {
       void *p = sysmalloc (nb, av);
@@ -3573,7 +3575,7 @@ _int_malloc (mstate av, size_t bytes)
     }							\
   while ((pp = catomic_compare_and_exchange_val_acq (fb, victim->fd, victim)) \
 	 != victim);					\
-
+  /* 当chunk小于 20*sizeof(size_t) 时， 采用fastbin来快速 */
   if ((unsigned long) (nb) <= (unsigned long) (get_max_fast ()))
     {
       idx = fastbin_index (nb);
@@ -3631,7 +3633,7 @@ _int_malloc (mstate av, size_t bytes)
      processed to find best fit. But for small ones, fits are exact
      anyway, so we can check now, which is faster.)
    */
-
+  /* 在small bin的范围下， 使用small bin该固定大小的chunk进行分配 */
   if (in_smallbin_range (nb))
     {
       idx = smallbin_index (nb);
@@ -3691,7 +3693,7 @@ _int_malloc (mstate av, size_t bytes)
      invoked all that often in most programs. And the programs that
      it is called frequently in otherwise tend to fragment.
    */
-
+  /* 如果是一个不是smallbin， 那么当前在large bin中操作。*/
   else
     {
       idx = largebin_index (nb);
